@@ -29,7 +29,20 @@ except ImportError:
 REPO_ROOT = Path(__file__).resolve().parent.parent
 COLOR_SCRIPT = REPO_ROOT / "tools" / "color_svg.py"
 SAMPLE_ECU_SVG = REPO_ROOT / "fmt" / "svg" / "ecu-vintage-peedee-fullbody.svg"
-SAMPLE_LEGACY_SVG = REPO_ROOT / "src" / "alt-logos" / "ecu-legacy-pirate-head.svg"
+NON_OFFICIAL_SVG = """<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg">
+  <path id="p1" fill="#2F2976"/>
+  <path id="p2" fill="#FDD50E"/>
+  <path id="p3" fill="#FDD50E"/>
+  <path id="p4" fill="#FDD50E"/>
+  <path id="p5" fill="#FDD50E"/>
+  <path id="p6" fill="#FDD50E"/>
+  <path id="p7" fill="#FDD50E"/>
+  <path id="p8" fill="#E6B671"/>
+  <path id="p9" fill="#231F20"/>
+  <path id="p10" fill="#FFFFFF"/>
+</svg>
+"""
 
 
 class TestColorParsingAndNaming(unittest.TestCase):
@@ -169,6 +182,12 @@ class TestColorExtractionAndSubstitution(unittest.TestCase):
 class TestColorSvgCLI(unittest.TestCase):
     """End-to-end tests executing tools/color_svg.py via CLI."""
 
+    def setUp(self) -> None:
+        temp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(temp_dir.cleanup)
+        self.non_official_svg = Path(temp_dir.name) / "non-official-sample.svg"
+        self.non_official_svg.write_text(NON_OFFICIAL_SVG, encoding="utf-8")
+
     def run_tool(self, args: list[str]) -> subprocess.CompletedProcess[str]:
         cmd = [sys.executable, str(COLOR_SCRIPT), *args]
         return subprocess.run(cmd, capture_output=True, text=True, check=False)
@@ -209,7 +228,7 @@ class TestColorSvgCLI(unittest.TestCase):
 
     def test_validation_failure(self) -> None:
         """Verify validation errors out with code 1 and reports violating colors."""
-        res = self.run_tool([str(SAMPLE_LEGACY_SVG), "--validate", "--palette", "official"])
+        res = self.run_tool([str(self.non_official_svg), "--validate", "--palette", "official"])
         self.assertEqual(res.returncode, 1)
         self.assertIn("Validation FAILED", res.stderr)
         self.assertIn("#2F2976", res.stderr)
@@ -220,7 +239,7 @@ class TestColorSvgCLI(unittest.TestCase):
     def test_validation_custom_palette(self) -> None:
         """Verify validation with custom comma-separated palette list."""
         palette = "#FDD50E,#E6B671,#231F20,#FFFFFF,#2F2976"
-        res = self.run_tool([str(SAMPLE_LEGACY_SVG), "--validate", "--palette", palette])
+        res = self.run_tool([str(self.non_official_svg), "--validate", "--palette", palette])
         self.assertEqual(res.returncode, 0)
         self.assertIn("Validation PASSED", res.stdout)
 
@@ -228,7 +247,7 @@ class TestColorSvgCLI(unittest.TestCase):
         """Verify dry-run reports planned replacements without touching files."""
         res = self.run_tool(
             [
-                str(SAMPLE_LEGACY_SVG),
+                str(self.non_official_svg),
                 "--replace",
                 "#2F2976",
                 "#582C83",
@@ -247,9 +266,11 @@ class TestColorSvgCLI(unittest.TestCase):
 
     def test_implicit_dry_run(self) -> None:
         """Verify that omitting -o and -i safely triggers dry-run preview mode."""
-        res = self.run_tool([str(SAMPLE_LEGACY_SVG), "-r", "#2F2976", "#582C83"])
+        res = self.run_tool([str(self.non_official_svg), "-r", "#2F2976", "#582C83"])
         self.assertEqual(res.returncode, 0)
         self.assertIn("[Dry Run] Color replacement plan", res.stdout)
+        self.assertIn("#2F2976", res.stdout)
+        self.assertIn("Total planned replacements: 1", res.stdout)
         self.assertIn("Notice: Executed in dry-run preview mode.", res.stdout)
 
     def test_file_output_replacement(self) -> None:
@@ -260,7 +281,7 @@ class TestColorSvgCLI(unittest.TestCase):
         try:
             res = self.run_tool(
                 [
-                    str(SAMPLE_LEGACY_SVG),
+                    str(self.non_official_svg),
                     "-r",
                     "#2F2976",
                     "#582C83",
